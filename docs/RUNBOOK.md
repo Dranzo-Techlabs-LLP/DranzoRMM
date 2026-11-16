@@ -502,3 +502,19 @@ The integration uses UniFi Network's classic API (`/proxy/network/api/s/<site>/â
 
 Checked with real FreeRADIUS 3.2.7 and `eapol_test`. The FreeRADIUS image tag is amd64-only; on ARM machines Docker runs it under emulation.
 
+
+## 13. Password-protected installer (Mac and Windows)
+
+`scripts/installer/make-installer.sh` builds `DranzoRMM-Installer.zip` with a Mac and a Windows folder for one server and one enrollment token:
+
+```sh
+scripts/build-agent.sh && scripts/build-agent.sh darwin/universal
+scripts/installer/make-installer.sh --server https://<server>:8443 --ca ca.pem --trust trust.json
+```
+
+It asks for the enrollment token and an installer password (twice). The token is stored only encrypted with that password (`openssl enc -pbkdf2 -iter 200000 -md sha256 -aes-256-cbc`), so the installer cannot enroll a computer without it; send the password separately from the zip.
+
+- **Mac:** right-click `Install DranzoRMM.command` > Open. It asks for the installer password, checks the server, then macOS asks for the person's own login password (`sudo`) to install the service.
+- **Windows:** double-click `Install-DranzoRMM.cmd`, confirm the Windows prompt, then enter the installer password.
+
+Both print every step and save `DranzoInstall.txt` on the Desktop (token redacted). A standard (non-administrator) account cannot install the service on either system.
