@@ -2,12 +2,13 @@ package userui
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/dranzo/dranzormm/agent/internal/platform"
 )
@@ -17,11 +18,11 @@ import (
 //   - Notify and Confirm: WTSSendMessageW shows a system message box on the
 //     console user's desktop (the agent itself runs in session 0 and has no
 //     desktop). Confirm waits for Yes / No with the question's timeout.
-//   - Indicator: a small always-on-top window "Remote session active: ..."
-//     with an "End session" button, drawn by Windows PowerShell (WinForms)
-//     started in the user's session with the user's own token. Only the
-//     PowerShell console is hidden; the indicator window is visible, has no
-//     close or minimise box and stays on top.
+//   - Indicator: a notification-area (system tray) icon with a tooltip
+//     "Remote session active: ..." and a right-click "End session" item,
+//     drawn by Windows PowerShell (WinForms NotifyIcon) started in the user's
+//     session with the user's own token. Only the PowerShell console is
+//     hidden; the tray icon is visible for the whole session.
 //
 // The PowerShell source is a constant read from standard input; title and
 // message travel in environment variables. Nothing from the server is ever
@@ -62,44 +63,46 @@ type messageBoxer interface {
 // winIndicatorScript is fed to "powershell.exe -Command -" on standard
 // input. Every statement is on one line because PowerShell executes standard
 // input line by line. It is a constant: texts come from the environment.
+//
+// The indicator is a notification-area (system tray) icon: a small red dot
+// whose tooltip names who is connected, with a right-click "End session"
+// item and a short balloon when the session starts. It does not cover the
+// screen. The icon stays for the whole session; it removes itself when the
+// agent stops the session (the stop file disappears) or the agent is gone
+// (the parent process id), so no stale icon is left behind.
 const winIndicatorScript = `$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $global:dzEnded = $false
-$global:dzOrphan = $false
-$form = New-Object System.Windows.Forms.Form
-$form.Text = $env:` + EnvTitle + `
-$form.TopMost = $true
-$form.ShowInTaskbar = $true
-$form.ControlBox = $false
-$form.MinimizeBox = $false
-$form.MaximizeBox = $false
-$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
-$form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
-$form.ClientSize = New-Object System.Drawing.Size(400, 104)
-$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$form.Location = New-Object System.Drawing.Point(($area.Right - $form.Width - 16), ($area.Top + 16))
-$label = New-Object System.Windows.Forms.Label
-$label.Text = $env:` + EnvMessage + `
-$label.UseMnemonic = $false
-$label.Location = New-Object System.Drawing.Point(12, 10)
-$label.Size = New-Object System.Drawing.Size(376, 50)
-$button = New-Object System.Windows.Forms.Button
-$button.Text = $env:` + EnvEndLabel + `
-$button.UseMnemonic = $false
-$button.Location = New-Object System.Drawing.Point(268, 66)
-$button.Size = New-Object System.Drawing.Size(120, 28)
-$button.Add_Click({ $global:dzEnded = $true; $form.Close() })
-$form.Controls.Add($label)
-$form.Controls.Add($button)
-$form.Add_FormClosing({ param($s, $e) if ((-not $global:dzEnded) -and (-not $global:dzOrphan) -and ($e.CloseReason -eq [System.Windows.Forms.CloseReason]::UserClosing)) { $e.Cancel = $true } })
-$form.Add_Shown({ [Console]::Out.WriteLine('` + winIndicatorShown + `'); [Console]::Out.Flush() })
+$dzText = [string]$env:` + EnvMessage + `
+if ($dzText.Length -gt 120) { $dzText = $dzText.Substring(0, 120) }
+$dzWatchLock = (([string]$env:` + EnvStopFile + `).Length -gt 0) -and (Test-Path -LiteralPath $env:` + EnvStopFile + `)
+$bmp = New-Object System.Drawing.Bitmap 16, 16
+$gfx = [System.Drawing.Graphics]::FromImage($bmp)
+$gfx.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+$gfx.FillEllipse((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(220, 48, 48))), 2, 2, 11, 11)
+$gfx.Dispose()
+$notify = New-Object System.Windows.Forms.NotifyIcon
+$notify.Icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+$notify.Text = $dzText
+$notify.Visible = $true
+$menu = New-Object System.Windows.Forms.ContextMenuStrip
+$item = $menu.Items.Add($env:` + EnvEndLabel + `)
+$item.add_Click({ $global:dzEnded = $true; [System.Windows.Forms.Application]::Exit() })
+$notify.ContextMenuStrip = $menu
+$notify.BalloonTipTitle = [string]$env:` + EnvTitle + `
+$notify.BalloonTipText = $dzText
+$notify.ShowBalloonTip(3000)
 $timer = New-Object System.Windows.Forms.Timer
-$timer.Interval = 5000
-$timer.Add_Tick({ if (-not (Get-Process -Id ([int]$env:` + EnvParentPID + `) -ErrorAction SilentlyContinue)) { $global:dzOrphan = $true; $form.Close() } })
+$timer.Interval = 1000
+$timer.add_Tick({ $alive = Get-Process -Id ([int]$env:` + EnvParentPID + `) -ErrorAction SilentlyContinue; if ((-not $alive) -or ($dzWatchLock -and -not (Test-Path -LiteralPath $env:` + EnvStopFile + `))) { [System.Windows.Forms.Application]::Exit() } })
 $timer.Start()
-[System.Windows.Forms.Application]::Run($form)
+[Console]::Out.WriteLine('` + winIndicatorShown + `'); [Console]::Out.Flush()
+[System.Windows.Forms.Application]::Run((New-Object System.Windows.Forms.ApplicationContext))
+$timer.Stop()
+$notify.Visible = $false
+$notify.Dispose()
 if ($global:dzEnded) { exit 100 } else { exit 101 }
 `
 
@@ -109,14 +112,34 @@ func winIndicatorArgs() []string {
 	return []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", "-"}
 }
 
-// winIndicatorEnv carries the texts to the script.
-func winIndicatorEnv(title, message string, parentPID int) []string {
+// winIndicatorEnv carries the texts to the script. stopFile may be empty.
+func winIndicatorEnv(title, message string, parentPID int, stopFile string) []string {
 	return []string{
 		EnvTitle + "=" + title,
 		EnvMessage + "=" + message,
 		EnvEndLabel + "=" + EndSessionLabel,
 		EnvParentPID + "=" + strconv.Itoa(parentPID),
+		EnvStopFile + "=" + stopFile,
 	}
+}
+
+// newStopFile creates the file the tray indicator watches while the session
+// is wanted. It lives where the console user can see it (the Public profile,
+// readable by every user), so the helper running as that user can watch it.
+// On any failure it returns "" and the indicator falls back to being killed.
+func newStopFile() (path string, remove func()) {
+	dir := os.Getenv("PUBLIC")
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	f, err := os.CreateTemp(dir, "dranzo-session-*.lock")
+	if err != nil {
+		return "", func() {}
+	}
+	name := f.Name()
+	_ = f.Close()
+	var once sync.Once
+	return name, func() { once.Do(func() { _ = os.Remove(name) }) }
 }
 
 // winConfirmText adds what the fixed Yes / No buttons mean when the caller
@@ -221,25 +244,49 @@ func (w *winUI) ShowIndicator(ctx context.Context, title, message string) (stop 
 	// An environment variable cannot hold NUL; cleanText already removed it.
 	message = cleanText(message, maxMessageLen)
 	return runIndicator(ctx, w.plat, w.timings, func(ctx context.Context, u *platform.User, ready func()) (showResult, error) {
+		// A tray icon must dispose itself, so on a normal stop the helper is
+		// asked to exit (the stop file is removed) and only hard-killed if it
+		// does not exit within the grace period. runCtx is not cancelled by
+		// ctx; the goroutine below cancels it.
+		stopFile, removeStop := newStopFile()
+		defer removeStop()
+		runCtx, cancelRun := context.WithCancel(context.WithoutCancel(ctx))
+		defer cancelRun()
+		procDone := make(chan struct{})
+		go func() {
+			select {
+			case <-ctx.Done():
+				removeStop()
+				select {
+				case <-procDone:
+				case <-time.After(w.timings.stopGrace):
+				}
+				cancelRun()
+			case <-procDone:
+			}
+		}()
+
 		var errb limitedBuffer
-		code, err := w.plat.Run(ctx, platform.Command{
+		code, err := w.plat.Run(runCtx, platform.Command{
 			Path:   w.ps(),
 			Args:   winIndicatorArgs(),
-			Env:    winIndicatorEnv(title, message, w.pid),
+			Env:    winIndicatorEnv(title, message, w.pid, stopFile),
 			Stdin:  strings.NewReader(winIndicatorScript),
 			Stdout: &markerWriter{marker: winIndicatorShown, fn: ready},
 			Stderr: &errb,
 			AsUser: u,
 		})
+		close(procDone)
 		if err != nil {
 			return showClosed, fmt.Errorf("show indicator: %w", err)
 		}
 		if code == winIndicatorEnded {
 			return showEnded, nil
 		}
-		// The window cannot be closed by the user: any other exit is a failure.
+		// 101 is the normal exit when the agent stops the session or is gone;
+		// the indicator loop reshows it if it is still wanted.
 		if code == winIndicatorClosed {
-			return showClosed, errors.New("show indicator: the indicator window closed")
+			return showClosed, nil
 		}
 		return showClosed, fmt.Errorf("show indicator: powershell exit code %d: %s", code, firstLine(errb.String()))
 	})

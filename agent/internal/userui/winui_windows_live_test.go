@@ -100,8 +100,8 @@ func TestWindowsLiveUI(t *testing.T) {
 	})
 
 	t.Run("indicator-end-button", func(t *testing.T) {
-		say(t, "a small always-on-top window \"DranzoRMM kit: remote session\" appears at the top right. Click its \"End session\" button.")
-		stop, ended, shown, err := ui.ShowIndicator(ctx, "DranzoRMM kit: remote session", "Remote session active: Windows verification kit. Click \"End session\" to end it.")
+		say(t, "a red dot appears in the system tray (notification area, bottom right; you may need to click the ^ to show hidden icons). Right-click it and choose \"End session\".")
+		stop, ended, shown, err := ui.ShowIndicator(ctx, "DranzoRMM kit: remote session", "Remote session active: Windows verification kit. Right-click this tray dot and choose End session.")
 		if err != nil || !shown {
 			t.Fatalf("ShowIndicator: shown=%v err=%v", shown, err)
 		}
@@ -115,8 +115,8 @@ func TestWindowsLiveUI(t *testing.T) {
 	})
 
 	t.Run("indicator-stop", func(t *testing.T) {
-		say(t, "the indicator window appears again and closes by itself after 10 seconds. Do not click it.")
-		stop, ended, shown, err := ui.ShowIndicator(ctx, "DranzoRMM kit: remote session", "Remote session active: Windows verification kit. This window closes by itself.")
+		say(t, "the red tray dot appears again and disappears by itself after 10 seconds. Do not click it.")
+		stop, ended, shown, err := ui.ShowIndicator(ctx, "DranzoRMM kit: remote session", "Remote session active: Windows verification kit. This tray dot disappears by itself.")
 		if err != nil || !shown {
 			t.Fatalf("ShowIndicator: shown=%v err=%v", shown, err)
 		}
@@ -128,8 +128,8 @@ func TestWindowsLiveUI(t *testing.T) {
 		}
 		stop()
 		time.Sleep(2 * time.Second)
-		say(t, "a question appears: click YES if the indicator window has disappeared.")
-		yes, asked := ask("DranzoRMM kit: question 4", "Has the \"DranzoRMM kit: remote session\" window disappeared?", 3*time.Minute, false)
+		say(t, "a question appears: click YES if the red tray dot has disappeared.")
+		yes, asked := ask("DranzoRMM kit: question 4", "Has the red \"remote session active\" tray dot disappeared?", 3*time.Minute, false)
 		if !asked || !yes {
 			t.Errorf("the indicator did not disappear after stop (yes=%v asked=%v)", yes, asked)
 		}

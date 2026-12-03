@@ -58,6 +58,7 @@ func fastTimings() indicatorTimings {
 		reshowDelay:  5 * time.Millisecond,
 		retryDelay:   5 * time.Millisecond,
 		userPoll:     10 * time.Millisecond,
+		stopGrace:    10 * time.Millisecond,
 		maxFailures:  3,
 	}
 }
@@ -952,7 +953,7 @@ func TestWindowsIndicator(t *testing.T) {
 	if script != winIndicatorScript {
 		t.Error("the script on stdin is not the constant")
 	}
-	for _, want := range []string{"$env:" + EnvTitle, "$env:" + EnvMessage, "TopMost = $true", "ControlBox = $false", "exit 100"} {
+	for _, want := range []string{"$env:" + EnvTitle, "$env:" + EnvMessage, "$env:" + EnvStopFile, "NotifyIcon", "$notify.Visible = $true", "ShowBalloonTip", "exit 100"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q", want)
 		}

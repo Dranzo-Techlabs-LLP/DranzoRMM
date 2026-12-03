@@ -41,6 +41,11 @@ const (
 	EnvMessage   = "DRANZO_UI_MESSAGE"
 	EnvEndLabel  = "DRANZO_UI_END_LABEL"
 	EnvParentPID = "DRANZO_UI_PARENT_PID"
+	// EnvStopFile names a file the agent keeps while the session is wanted.
+	// A tray-icon indicator (Windows) watches it so it can remove its icon
+	// cleanly when the file disappears, instead of being hard-killed and
+	// leaving a stale icon behind. Empty when no such file could be made.
+	EnvStopFile = "DRANZO_UI_STOP_FILE"
 )
 
 // cleanLine makes untrusted text safe to show on one line: valid UTF-8, no
@@ -208,6 +213,9 @@ type indicatorTimings struct {
 	// userPoll is how often the loop looks for a console user while nobody
 	// is logged in.
 	userPoll time.Duration
+	// stopGrace is how long a helper that is being stopped is given to exit
+	// on its own (so a tray icon removes itself) before it is killed.
+	stopGrace time.Duration
 	// maxFailures consecutive failures while a user is logged in mean the
 	// indicator cannot be shown.
 	maxFailures int
@@ -221,6 +229,7 @@ func defaultIndicatorTimings() indicatorTimings {
 		reshowDelay:  time.Second,
 		retryDelay:   2 * time.Second,
 		userPoll:     10 * time.Second,
+		stopGrace:    3 * time.Second,
 		maxFailures:  4,
 	}
 }
