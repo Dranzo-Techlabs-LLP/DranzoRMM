@@ -66,8 +66,8 @@ type messageBoxer interface {
 //
 // The indicator is a notification-area (system tray) icon: a small red dot
 // whose tooltip names who is connected, with a right-click "End session"
-// item and a short balloon when the session starts. It does not cover the
-// screen. The icon stays for the whole session; it removes itself when the
+// item. It does not cover the screen and shows no pop-up notification. The
+// icon stays for the whole session; it removes itself when the
 // agent stops the session (the stop file disappears) or the agent is gone
 // (the parent process id), so no stale icon is left behind.
 const winIndicatorScript = `$ErrorActionPreference = 'Stop'
@@ -91,9 +91,6 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $item = $menu.Items.Add($env:` + EnvEndLabel + `)
 $item.add_Click({ $global:dzEnded = $true; [System.Windows.Forms.Application]::Exit() })
 $notify.ContextMenuStrip = $menu
-$notify.BalloonTipTitle = [string]$env:` + EnvTitle + `
-$notify.BalloonTipText = $dzText
-$notify.ShowBalloonTip(3000)
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 1000
 $timer.add_Tick({ $alive = Get-Process -Id ([int]$env:` + EnvParentPID + `) -ErrorAction SilentlyContinue; if ((-not $alive) -or ($dzWatchLock -and -not (Test-Path -LiteralPath $env:` + EnvStopFile + `))) { [System.Windows.Forms.Application]::Exit() } })
