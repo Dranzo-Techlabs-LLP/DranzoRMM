@@ -80,14 +80,14 @@ public sealed class TestAgent : IAsyncDisposable
         return X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.Exportable);
     }
 
-    public static async Task<(HttpResponseMessage Response, TestAgent Agent)> TryEnrollAsync(ServerFixture fx, string token, string hostname, string os = "linux", string arch = "amd64", string? csrOverride = null, string machineId = "")
+    public static async Task<(HttpResponseMessage Response, TestAgent Agent)> TryEnrollAsync(ServerFixture fx, string token, string hostname, string os = "linux", string arch = "amd64", string? csrOverride = null, string machineId = "", string? employeeName = null, string? employeeId = null)
     {
         var ca = X509Certificate2.CreateFromPem(fx.Service<CertificateAuthority>().CaCertificatePem);
         var agent = new TestAgent(fx, ca) { Hostname = hostname, Os = os };
         var (key, csr) = NewCsr();
         agent.Key = key;
         using var http = agent.NewHttp(withClientCert: false);
-        var response = await http.PostAsJsonAsync("/agent/v1/enroll", new { token, csr = csrOverride ?? csr, hostname, os, arch, agentVersion = "0.1.0-test", machineId });
+        var response = await http.PostAsJsonAsync("/agent/v1/enroll", new { token, csr = csrOverride ?? csr, hostname, os, arch, agentVersion = "0.1.0-test", machineId, employeeName, employeeId });
         if (response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadFromJsonAsync<JsonElement>();

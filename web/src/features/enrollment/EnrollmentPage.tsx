@@ -101,6 +101,12 @@ export default function EnrollmentPage() {
                       <TableRow key={t.id}>
                         <TableHead scope="row" className="text-foreground h-auto py-2 text-sm font-medium">
                           {t.name}
+                          {t.employeeName || t.employeeId ? (
+                            <div className="text-muted-foreground text-xs font-normal">
+                              For{' '}
+                              {[t.employeeName, t.employeeId ? `ID ${t.employeeId}` : null].filter(Boolean).join(', ')}
+                            </div>
+                          ) : null}
                         </TableHead>
                         <TableCell>
                           <StatusPill tone={TOKEN_STATE[state].tone}>{TOKEN_STATE[state].label}</StatusPill>

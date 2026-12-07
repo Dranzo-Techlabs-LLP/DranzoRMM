@@ -86,4 +86,18 @@ describe('applyDeviceEvent', () => {
     expect(applyDeviceEvent(qc, { id: 5 })).toBe(false);
     expect(applyDeviceEvent(qc, 'device')).toBe(false);
   });
+
+  it('patches the employee and clears it on null', () => {
+    const qc = new QueryClient();
+    const list = qk.deviceList({ page: 1 });
+    qc.setQueryData<Paged<DeviceListItem>>(list, { total: 1, page: 1, pageSize: 50, items: [device('a', true)] });
+    applyDeviceEvent(qc, { id: 'a', isOnline: true, employeeName: 'Asha Menon', employeeId: 'WHC-0042' });
+    let item = qc.getQueryData<Paged<DeviceListItem>>(list)?.items[0];
+    expect(item?.employeeName).toBe('Asha Menon');
+    expect(item?.employeeId).toBe('WHC-0042');
+    applyDeviceEvent(qc, { id: 'a', isOnline: true, employeeName: null, employeeId: null });
+    item = qc.getQueryData<Paged<DeviceListItem>>(list)?.items[0];
+    expect(item?.employeeName).toBeNull();
+    expect(item?.employeeId).toBeNull();
+  });
 });

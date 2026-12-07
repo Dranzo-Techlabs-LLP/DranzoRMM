@@ -42,6 +42,9 @@ type EnrollParams struct {
 	Arch         string
 	AgentVersion string
 	MachineID    string
+	// EmployeeName and EmployeeID: optional, typed into the installer.
+	EmployeeName string
+	EmployeeID   string
 }
 
 func truncate(s string, n int) string {
@@ -118,6 +121,8 @@ func Enroll(ctx context.Context, client *http.Client, serverURL string, p Enroll
 		Arch:         p.Arch,
 		AgentVersion: truncate(p.AgentVersion, 64),
 		MachineID:    truncate(p.MachineID, 128),
+		EmployeeName: p.EmployeeName,
+		EmployeeID:   p.EmployeeID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("enroll: %w", err)

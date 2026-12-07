@@ -20,7 +20,8 @@ public static class AgentGateway
     private static readonly string[] OsValues = ["windows", "macos", "linux"];
     private static readonly string[] ArchValues = ["amd64", "arm64"];
 
-    public sealed record EnrollRequest(string? Token, string? Csr, string? Hostname, string? Os, string? Arch, string? AgentVersion, string? MachineId);
+    public sealed record EnrollRequest(string? Token, string? Csr, string? Hostname, string? Os, string? Arch, string? AgentVersion, string? MachineId,
+        string? EmployeeName = null, string? EmployeeId = null);
 
     public sealed record RenewRequest(string? Csr);
 
@@ -41,6 +42,13 @@ public static class AgentGateway
         var hostname = Api.CleanName(req.Hostname, 255);
         if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 128 || string.IsNullOrEmpty(req.Csr) || hostname is null
             || !OsValues.Contains(req.Os) || !ArchValues.Contains(req.Arch) || (req.AgentVersion?.Length ?? 0) > 32 || (req.MachineId?.Length ?? 0) > 128)
+        {
+            return Api.BadRequest("Malformed enrollment request.");
+        }
+        // Optional, typed by the person installing (untrusted, self-reported).
+        var (nameOk, installerName) = Api.CleanEmployeeField(req.EmployeeName, Api.EmployeeNameMax);
+        var (idOk, installerId) = Api.CleanEmployeeField(req.EmployeeId, Api.EmployeeIdMax);
+        if (!nameOk || !idOk)
         {
             return Api.BadRequest("Malformed enrollment request.");
         }
@@ -89,10 +97,19 @@ public static class AgentGateway
             Hostname = hostname, Os = req.Os!, Arch = req.Arch!, AgentVersion = req.AgentVersion ?? "", MachineId = machineId,
             EnrolledAt = now, CertThumbprint = cert.Thumbprint, CertNotAfter = cert.NotAfter, PossibleDuplicateOfDeviceId = duplicateOf, LastIp = ip,
         };
+        // An employee named by an administrator on the token wins over what was typed into the installer.
+        if (token.EmployeeName is not null || token.EmployeeId is not null)
+        {
+            (device.EmployeeName, device.EmployeeId, device.EmployeeSource) = (token.EmployeeName, token.EmployeeId, "token");
+        }
+        else if (installerName is not null || installerId is not null)
+        {
+            (device.EmployeeName, device.EmployeeId, device.EmployeeSource) = (installerName, installerId, "installer");
+        }
         db.Devices.Add(device);
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync(token.PartnerId, new AuditEntry("device.enroll", OrganizationId: token.OrganizationId, DeviceId: deviceId, TargetType: "device", TargetId: deviceId.ToString(),
-            Detail: new { hostname, os = req.Os, arch = req.Arch, tokenId = token.Id, possibleDuplicateOf = duplicateOf }, ActorType: "agent", ActorId: deviceId, ActorName: hostname, Ip: ip), ct);
+            Detail: new { hostname, os = req.Os, arch = req.Arch, tokenId = token.Id, possibleDuplicateOf = duplicateOf, employeeName = device.EmployeeName, employeeId = device.EmployeeId, employeeSource = device.EmployeeSource }, ActorType: "agent", ActorId: deviceId, ActorName: hostname, Ip: ip), ct);
         await live.DeviceChangedAsync(device);
         await notifications.PublishEventAsync(device.PartnerId, device.OrganizationId, "device.enrolled", new { deviceId, hostname, os = req.Os, arch = req.Arch }, ct);
         return Results.Ok(new { deviceId = deviceId.ToString("D"), certificate = cert.CertificatePem, caCertificates = ca.CaCertificatePem, notAfter = cert.NotAfter });

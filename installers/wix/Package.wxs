@@ -24,6 +24,8 @@
     ENROLLTOKEN    dz_enroll_... (hidden: never written to MSI logs)
     CAFILE         optional path to the pinned CA bundle (PEM); with TRUSTFILE
     TRUSTFILE      optional path to trust.json (command-signing public keys); with CAFILE
+    EMPLOYEENAME   optional: name of the employee this computer belongs to (max 100 characters, no ")
+    EMPLOYEEID     optional: that employee's ID (max 64 characters, no ")
     UNINSTALLCODE  uninstall code, when the IT provider set one (hidden); used on removal
     REMOVEDATA     1 = also delete C:\ProgramData\DranzoRMM on uninstall (default: keep)
 
@@ -74,6 +76,8 @@
     <Property Id="ENROLLTOKEN" Secure="yes" Hidden="yes" />
     <Property Id="CAFILE" Secure="yes" />
     <Property Id="TRUSTFILE" Secure="yes" />
+    <Property Id="EMPLOYEENAME" Secure="yes" />
+    <Property Id="EMPLOYEEID" Secure="yes" />
     <Property Id="UNINSTALLCODE" Secure="yes" Hidden="yes" />
     <Property Id="REMOVEDATA" Secure="yes" />
     <!-- Derived command-line fragments (set below). The code fragment is hidden too. -->
@@ -105,6 +109,10 @@
             Message="SERVERURL must start with https://" />
     <Launch Condition="Installed OR (CAFILE AND TRUSTFILE) OR (NOT CAFILE AND NOT TRUSTFILE)"
             Message="CAFILE and TRUSTFILE must be given together." />
+    <!-- EMPLOYEENAME / EMPLOYEEID are passed to the agent inside double quotes. MSI conditions cannot test
+         for a double quote, so the agent checks them (length, no quotes, no control characters) and the
+         installation fails with its message when they are wrong. Whoever runs msiexec already chooses
+         SERVERURL, so a quote in these values gives no extra power. -->
 
     <!-- ===== Files ===== -->
     <!-- ProgramFiles6432Folder = "C:\Program Files" for the package architecture (x64 / arm64). -->
@@ -135,6 +143,12 @@
                  Value=" --ca-file &quot;[CAFILE]&quot; --trust-file &quot;[TRUSTFILE]&quot;"
                  Sequence="execute" Before="InstallInitialize"
                  Condition="CAFILE AND TRUSTFILE" />
+    <SetProperty Id="DRANZO_EMPNAME_ARG" Value=" --employee-name &quot;[EMPLOYEENAME]&quot;"
+                 Sequence="execute" Before="InstallInitialize"
+                 Condition="EMPLOYEENAME" />
+    <SetProperty Id="DRANZO_EMPID_ARG" Value=" --employee-id &quot;[EMPLOYEEID]&quot;"
+                 Sequence="execute" Before="InstallInitialize"
+                 Condition="EMPLOYEEID" />
     <SetProperty Id="DRANZO_KEEPDATA_ARG" Value=" --keep-data"
                  Sequence="execute" Before="InstallInitialize"
                  Condition="NOT (REMOVEDATA = &quot;1&quot;)" />
@@ -150,7 +164,7 @@
 
     <!-- First install with parameters: write bootstrap config, register and start the service. -->
     <CustomAction Id="EnrollAgent" FileRef="AgentExe"
-                  ExeCommand="install --server &quot;[SERVERURL]&quot; --token &quot;[ENROLLTOKEN]&quot;[DRANZO_TRUST_ARGS]"
+                  ExeCommand="install --server &quot;[SERVERURL]&quot; --token &quot;[ENROLLTOKEN]&quot;[DRANZO_TRUST_ARGS][DRANZO_EMPNAME_ARG][DRANZO_EMPID_ARG]"
                   Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
     <!-- If the installation fails after EnrollAgent succeeded, do not leave a service behind. -->
     <CustomAction Id="RollbackEnrollAgent" FileRef="AgentExe" ExeCommand="uninstall"

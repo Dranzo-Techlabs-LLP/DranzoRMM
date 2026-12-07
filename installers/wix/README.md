@@ -38,7 +38,7 @@ replace the two `signtool sign` calls; the rule above (configured ⇒ must succe
 ## Install
 
 ```bat
-msiexec /i DranzoAgent-x64.msi /qn SERVERURL="https://agents.example.com" ENROLLTOKEN="dz_enroll_..."
+msiexec /i DranzoAgent-x64.msi /qn SERVERURL="https://agents.example.com" ENROLLTOKEN="dz_enroll_..." EMPLOYEENAME="Asha Menon" EMPLOYEEID="WHC-0042"
 ```
 
 | Property | Meaning |
@@ -46,6 +46,7 @@ msiexec /i DranzoAgent-x64.msi /qn SERVERURL="https://agents.example.com" ENROLL
 | `SERVERURL` | `https://host[:port]` of the agent listener. Must be given together with `ENROLLTOKEN`. |
 | `ENROLLTOKEN` | Enrolment token. `Hidden`: replaced by `********` in MSI logs. |
 | `CAFILE`, `TRUSTFILE` | Optional trust anchors (both or neither) when the binary has none embedded. |
+| `EMPLOYEENAME`, `EMPLOYEEID` | Optional: the employee this computer belongs to (at most 100 / 64 characters, no double quotes), shown next to the device in the dashboard. An employee named on the enrollment token wins. The MSI has no dialog for them: for a person to type them in during setup, use the installer bundle (`scripts/installer`), which asks for them. |
 | `UNINSTALLCODE` | Uninstall code for removal, when the technician set one. Hidden. |
 | `REMOVEDATA` | `1` deletes `C:\ProgramData\DranzoRMM` on uninstall. Default: data is kept. |
 

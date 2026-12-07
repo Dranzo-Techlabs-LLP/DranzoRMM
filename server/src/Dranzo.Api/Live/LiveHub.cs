@@ -186,7 +186,7 @@ public sealed class LiveNotifier(IHubContext<LiveHub> hub, ILogger<LiveNotifier>
     }
 
     public Task DeviceChangedAsync(Device d) => SendAsync(DeviceGroups(d.PartnerId, d.OrganizationId, d.SiteId, d.GroupId), "device",
-        new { id = d.Id, d.OrganizationId, d.SiteId, d.GroupId, d.IsOnline, d.LastSeenAt, d.Hostname, d.PendingReboot, d.ConsoleUser, d.Tags, status = d.Status.ToString().ToLowerInvariant() });
+        new { id = d.Id, d.OrganizationId, d.SiteId, d.GroupId, d.IsOnline, d.LastSeenAt, d.Hostname, d.PendingReboot, d.ConsoleUser, d.Tags, d.EmployeeName, d.EmployeeId, status = d.Status.ToString().ToLowerInvariant() });
 
     public Task RunChangedAsync(JobRun r, Device d) => Task.WhenAll(
         SendAsync([$"run:{r.Id}"], "run", new { id = r.Id, r.JobId, r.DeviceId, status = r.Status.ToString().ToLowerInvariant(), r.ExitCode, r.Message, r.Truncated, r.FinishedAt }),

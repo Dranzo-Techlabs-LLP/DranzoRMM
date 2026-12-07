@@ -9,7 +9,10 @@
 # on the Desktop (the token is redacted there).
 param(
     [string]$ServerUrl = '',
-    [string]$Token = ''
+    [string]$Token = '',
+    # Optional; asked for when not given. Shown next to this computer in the DranzoRMM dashboard.
+    [string]$EmployeeName,
+    [string]$EmployeeId
 )
 $ErrorActionPreference = 'Continue'
 $log = Join-Path ([Environment]::GetFolderPath('Desktop')) 'DranzoInstall.txt'
@@ -124,6 +127,25 @@ if (-not $Token -and (Test-Path $tokenFile)) {
 if (-not $Token) { $Token = (Read-Host 'Paste the enrollment token (dz_enroll_...)').Trim() }
 if ($Token -notmatch '^dz_enroll_[A-Za-z0-9_-]+$') { Fail 'That is not an enrollment token. It starts with dz_enroll_ (create one in the dashboard: Devices > Add devices).' }
 
+# Employee details (optional). The agent checks them again: at most 100 / 64 characters, no double quotes.
+function Read-EmployeeField {
+    param([string]$Prompt, [int]$Max)
+    for ($i = 1; $i -le 3; $i++) {
+        $v = ([string](Read-Host "$Prompt (leave blank to skip)")).Trim()
+        if ($v.Length -le $Max -and $v -notmatch '["\p{Cc}]') { return $v }
+        Say "Use at most $Max characters, without double quotes."
+    }
+    return ''
+}
+Step 'Employee'
+Say 'Who will use this computer? This is shown in DranzoRMM next to the computer. Your IT team can change it later.'
+if (-not $PSBoundParameters.ContainsKey('EmployeeName')) { $EmployeeName = Read-EmployeeField 'Employee name' 100 }
+if (-not $PSBoundParameters.ContainsKey('EmployeeId')) { $EmployeeId = Read-EmployeeField 'Employee ID' 64 }
+$employeeArgs = @()
+if ($EmployeeName) { $employeeArgs += @('--employee-name', $EmployeeName.Trim()) }
+if ($EmployeeId) { $employeeArgs += @('--employee-id', $EmployeeId.Trim()) }
+if ($employeeArgs.Count -gt 0) { Say "Employee: $(if ($EmployeeName) { $EmployeeName } else { '-' }) (ID $(if ($EmployeeId) { $EmployeeId } else { '-' }))" } else { Say 'Employee: not given' }
+
 Step "Copy agent to $dir"
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 try {
@@ -138,7 +160,7 @@ Say "Version: $((& $exe version 2>&1) -join ' ')"
 if ($LASTEXITCODE -ne 0) { Fail "The agent program does not start (exit code $LASTEXITCODE).`r`n$(DefenderHits)" }
 
 Step 'Install and start the service'
-$out = & $exe install --server $ServerUrl --token $Token --ca-file (Join-Path $dir 'ca.pem') --trust-file (Join-Path $dir 'trust.json') 2>&1
+$out = & $exe install --server $ServerUrl --token $Token --ca-file (Join-Path $dir 'ca.pem') --trust-file (Join-Path $dir 'trust.json') @employeeArgs 2>&1
 $code = $LASTEXITCODE
 Say $out
 Say "Exit code: $code"

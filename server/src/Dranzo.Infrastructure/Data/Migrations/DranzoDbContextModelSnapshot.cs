@@ -521,6 +521,15 @@ namespace Dranzo.Infrastructure.Data.Migrations
                     b.Property<string>("DefaultGateway")
                         .HasColumnType("text");
 
+                    b.Property<string>("EmployeeId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EmployeeName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EmployeeSource")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("EnrolledAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -834,6 +843,12 @@ namespace Dranzo.Infrastructure.Data.Migrations
 
                     b.Property<Guid>("CreatedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("EmployeeId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EmployeeName")
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");

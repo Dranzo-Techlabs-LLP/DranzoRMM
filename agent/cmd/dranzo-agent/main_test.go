@@ -90,12 +90,12 @@ func TestWriteInstallFilesReplacesOldIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Fresh install: trust anchors and bootstrap.json are written, owner-only.
-	replaced, err := writeInstallFiles(paths, srv.URL, srv.Token, srv.CAPEM, srv.TrustKeys())
+	replaced, err := writeInstallFiles(paths, srv.URL, srv.Token, config.Employee{Name: "Asha Menon", ID: "WHC-0042"}, srv.CAPEM, srv.TrustKeys())
 	if err != nil || replaced {
 		t.Fatalf("fresh install: replaced=%v err=%v", replaced, err)
 	}
 	b, err := config.LoadBootstrap(paths)
-	if err != nil || b.Token != srv.Token || b.ServerURL != srv.URL {
+	if err != nil || b.Token != srv.Token || b.ServerURL != srv.URL || b.EmployeeName != "Asha Menon" || b.EmployeeID != "WHC-0042" {
 		t.Fatalf("bootstrap: %+v %v", b, err)
 	}
 	if _, err := trust.Load(paths.CAFile(), paths.TrustFile()); err != nil {
@@ -108,7 +108,7 @@ func TestWriteInstallFilesReplacesOldIdentity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	replaced, err = writeInstallFiles(paths, srv.URL, srv.Token, nil, nil) // trust store already present
+	replaced, err = writeInstallFiles(paths, srv.URL, srv.Token, config.Employee{}, nil, nil) // trust store already present
 	if err != nil || !replaced {
 		t.Fatalf("re-install: replaced=%v err=%v", replaced, err)
 	}
@@ -122,7 +122,7 @@ func TestWriteInstallFilesReplacesOldIdentity(t *testing.T) {
 	if err := empty.Ensure(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := writeInstallFiles(empty, srv.URL, srv.Token, nil, nil); err == nil || !strings.Contains(err.Error(), "--ca-file") {
+	if _, err := writeInstallFiles(empty, srv.URL, srv.Token, config.Employee{}, nil, nil); err == nil || !strings.Contains(err.Error(), "--ca-file") {
 		t.Fatalf("install without trust anchors: %v", err)
 	}
 	if _, err := os.Stat(empty.BootstrapFile()); !os.IsNotExist(err) {

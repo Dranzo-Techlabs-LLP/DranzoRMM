@@ -85,7 +85,12 @@ sudo installer -pkg DranzoAgent.pkg -target /
 ```
 
 Optional keys `caFile` and `trustFile` (paths) supply trust anchors when the binary has none
-embedded. The file is deleted after use.
+embedded. Optional keys `employeeName` (at most 100 characters) and `employeeId` (at most 64), without
+double quotes, name the employee the Mac belongs to; they are shown next to it in the dashboard (an
+employee named on the enrollment token wins). When the file has neither and the package is opened
+with the Installer app, two dialogs ask the person at the Mac for them (Skip leaves them blank;
+`installer -pkg` never asks). Values that are too long or contain quotes are dropped, with a line in
+`/var/log/install.log`, and the Mac enrols without them. The file is deleted after use.
 
 **The parameter file is only honoured when it is a regular file owned by root and not writable
 by group or others.** `/tmp` is world-writable; without that check any local user could plant

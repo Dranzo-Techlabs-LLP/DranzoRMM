@@ -135,3 +135,29 @@ func TestConfigRejectsBadContent(t *testing.T) {
 		t.Fatal("bad device id accepted")
 	}
 }
+
+func TestLoadBootstrapDropsInvalidEmployee(t *testing.T) {
+	p := ResolvePaths(t.TempDir())
+	if err := p.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveBootstrap(p, &Bootstrap{ServerURL: "https://rmm.example.com:8443", Token: "dz_enroll_abcdefgh", EmployeeName: "Bad\"Name", EmployeeID: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := LoadBootstrap(p)
+	if err != nil {
+		t.Fatalf("an invalid employee must not stop the agent: %v", err)
+	}
+	if b.EmployeeName != "" || b.EmployeeID != "" || b.Token == "" {
+		t.Fatalf("got %+v", b)
+	}
+	if err := SaveBootstrap(p, &Bootstrap{ServerURL: "https://rmm.example.com:8443", Token: "dz_enroll_abcdefgh", EmployeeName: " Asha ", EmployeeID: "WHC-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := EraseToken(p); err != nil {
+		t.Fatal(err)
+	}
+	if b, err = LoadBootstrap(p); err != nil || b.Token != "" || b.EmployeeName != "Asha" || b.EmployeeID != "WHC-1" {
+		t.Fatalf("after EraseToken: %+v %v", b, err)
+	}
+}

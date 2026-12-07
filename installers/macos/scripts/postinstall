@@ -13,7 +13,14 @@
 #   { "serverUrl": "https://agents.example.com",
 #     "token":     "dz_enroll_...",
 #     "caFile":    "/path/to/ca.pem",        (optional, with trustFile)
-#     "trustFile": "/path/to/trust.json" }   (optional, with caFile)
+#     "trustFile": "/path/to/trust.json",    (optional, with caFile)
+#     "employeeName": "Asha Menon",          (optional)
+#     "employeeId":   "WHC-0042" }           (optional)
+#
+# Employee name and ID: taken from the parameter file; when it has neither and
+# the package is installed with the Installer app (not `installer -pkg`), the
+# person at the Mac is asked in two dialogs (Skip leaves them blank). They are
+# shown next to the Mac in the DranzoRMM dashboard.
 #
 # SECURITY: /tmp is world-writable. Whoever controls this file chooses the server
 # that may run commands as root on this Mac, so it is honoured ONLY when it is a
@@ -43,6 +50,30 @@ params_trusted() {
   esac
 }
 
+# employee_ok <value> <max>: at most <max> bytes, no double quote, no control characters.
+employee_ok() {
+  [ "$(printf '%s' "$1" | /usr/bin/wc -c | /usr/bin/tr -d ' ')" -le "$2" ] || return 1
+  case "$1" in *'"'*) return 1 ;; esac
+  [ "$(printf '%s' "$1" | /usr/bin/tr -d '[:cntrl:]')" = "$1" ]
+}
+
+# ask_console_user <question>: a text dialog in the session of the person at the Mac.
+# The question is passed as an argument, never built into the AppleScript source.
+ask_console_user() {
+  [ -z "${COMMAND_LINE_INSTALL:-}" ] || return 0
+  cu="$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null)"
+  case "$cu" in ""|root|loginwindow|_mbsetupuser) return 0 ;; esac
+  cuid="$(/usr/bin/id -u "$cu" 2>/dev/null)" || return 0
+  /bin/launchctl asuser "$cuid" /usr/bin/sudo -u "$cu" /usr/bin/osascript \
+    -e 'on run argv' \
+    -e 'try' \
+    -e 'set r to display dialog (item 1 of argv) default answer "" with title "DranzoRMM" buttons {"Skip", "OK"} default button "OK" giving up after 300' \
+    -e 'if button returned of r is "OK" then return text returned of r' \
+    -e 'end try' \
+    -e 'return ""' \
+    -e 'end run' "$1" 2>/dev/null || true
+}
+
 /usr/sbin/chown root:wheel "$AGENT"
 /bin/chmod 0755 "$AGENT"
 
@@ -68,6 +99,8 @@ if [ -e "$PARAMS" ] || [ -L "$PARAMS" ]; then
     token="$(json_get token)"
     ca_file="$(json_get caFile)"
     trust_file="$(json_get trustFile)"
+    emp_name="$(json_get employeeName)"
+    emp_id="$(json_get employeeId)"
     # The file holds an enrolment token: remove it whatever happens next.
     /bin/rm -f "$PARAMS"
     if [ -z "$server" ] || [ -z "$token" ]; then
@@ -78,8 +111,18 @@ if [ -e "$PARAMS" ] || [ -L "$PARAMS" ]; then
     if [ -n "$ca_file" ] && [ -n "$trust_file" ]; then
       set -- "$@" --ca-file "$ca_file" --trust-file "$trust_file"
     fi
-    # Token through the environment, not argv, so it is not visible in `ps`.
-    if DRANZO_ENROLL_TOKEN="$token" "$AGENT" "$@"; then
+    if [ -z "$emp_name" ] && [ -z "$emp_id" ]; then
+      emp_name="$(ask_console_user "Who will use this Mac? Employee name (shown to your IT team in DranzoRMM):")"
+      emp_id="$(ask_console_user "Employee ID:")"
+    fi
+    emp_name="$(printf '%s' "$emp_name" | /usr/bin/sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    emp_id="$(printf '%s' "$emp_id" | /usr/bin/sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    if ! employee_ok "$emp_name" 100 || ! employee_ok "$emp_id" 64; then
+      log "WARNING: employee name or ID is too long or has quotes/control characters; enrolling without them"
+      emp_name="" emp_id=""
+    fi
+    # Token (and employee details) through the environment, not argv, so they are not visible in `ps`.
+    if DRANZO_ENROLL_TOKEN="$token" DRANZO_EMPLOYEE_NAME="$emp_name" DRANZO_EMPLOYEE_ID="$emp_id" "$AGENT" "$@"; then
       log "enrolled with $server and started ${LABEL}"
     else
       # Do not fail the package: the payload is installed and enrolment can be retried.

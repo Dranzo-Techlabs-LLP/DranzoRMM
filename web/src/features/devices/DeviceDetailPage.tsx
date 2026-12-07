@@ -16,6 +16,8 @@ import { osLabel } from '@/lib/os';
 import { RemoteSessionsProvider } from '@/features/remote/RemoteSessions';
 import { AgentCard } from './AgentCard';
 import { TagList } from './DevicesPage';
+import { EmployeeCell } from './EmployeeCell';
+import { EMPLOYEE_SOURCE_LABEL } from './employee';
 import { DEVICE_TABS } from './tabs/registry';
 
 export default function DeviceDetailPage() {
@@ -83,6 +85,12 @@ function DeviceView({ device }: { device: DeviceDetail }) {
       <dl className="bg-card mb-4 grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border px-4 py-3 md:grid-cols-4 xl:grid-cols-6">
         <HeaderFact label="Status">
           <DeviceStatus device={device} />
+        </HeaderFact>
+        <HeaderFact label="Employee">
+          <EmployeeCell name={device.employeeName} employeeId={device.employeeId} />
+          {device.employeeSource && (device.employeeName || device.employeeId) ? (
+            <div className="text-muted-foreground text-xs">{EMPLOYEE_SOURCE_LABEL[device.employeeSource]}</div>
+          ) : null}
         </HeaderFact>
         <HeaderFact label="Last seen">
           {device.isOnline ? 'Connected now' : <RelativeTime value={device.lastSeenAt} />}

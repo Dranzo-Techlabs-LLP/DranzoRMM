@@ -314,7 +314,7 @@ func (a *Agent) prepare(ctx context.Context) error {
 		if boot == nil || boot.Token == "" {
 			return errors.New("device is not enrolled and no enrollment token is available")
 		}
-		id, err = a.enroll(ctx, boot.ServerURL, boot.Token)
+		id, err = a.enroll(ctx, boot)
 		if err != nil {
 			return err
 		}
@@ -357,10 +357,13 @@ func (a *Agent) removeStaleJobFiles() {
 
 // enroll retries until the server issues a certificate or ctx ends. The token
 // is never logged.
-func (a *Agent) enroll(ctx context.Context, serverURL, token string) (*identity.Identity, error) {
+func (a *Agent) enroll(ctx context.Context, boot *config.Bootstrap) (*identity.Identity, error) {
+	serverURL := boot.ServerURL
 	machineID, _ := a.plat.MachineID(ctx)
 	params := identity.EnrollParams{
-		Token:        token,
+		Token:        boot.Token,
+		EmployeeName: boot.EmployeeName,
+		EmployeeID:   boot.EmployeeID,
 		Hostname:     inventory.Hostname(),
 		OS:           platform.OSFamily,
 		Arch:         inventory.Arch(),

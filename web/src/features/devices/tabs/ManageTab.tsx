@@ -8,8 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useGroups, useSites } from '@/features/tenants/queries';
-import { devicesApi, errorMessage, qk, type DeviceUpdateInput } from '@/lib/api';
+import { devicesApi, EMPLOYEE_ID_MAX, EMPLOYEE_NAME_MAX, errorMessage, qk, type DeviceUpdateInput } from '@/lib/api';
 import { notifySuccess } from '@/lib/notify';
+import { EMPLOYEE_SOURCE_LABEL, employeeErrors } from '../employee';
 import type { DeviceTabProps } from './registry';
 
 const MAX_TAGS = 32;
@@ -20,7 +21,7 @@ function sameTags(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((t, i) => t === b[i]);
 }
 
-/** Tags, site and group of one device (`PATCH /devices/{id}`). Moves stay inside the device's organization. */
+/** Employee, tags, site and group of one device (`PATCH /devices/{id}`). Moves stay inside the device's organization. */
 export function ManageTab({ device }: DeviceTabProps) {
   const queryClient = useQueryClient();
   const sites = useSites(device.organizationId);
@@ -30,9 +31,19 @@ export function ManageTab({ device }: DeviceTabProps) {
   const [tagError, setTagError] = useState<string | null>(null);
   const [siteId, setSiteId] = useState(device.siteId);
   const [groupId, setGroupId] = useState(device.groupId ?? NO_GROUP);
+  const [employeeName, setEmployeeName] = useState(device.employeeName ?? '');
+  const [employeeId, setEmployeeId] = useState(device.employeeId ?? '');
 
   const siteGroups = (groups.data ?? []).filter((g) => g.siteId === siteId);
-  const dirty = !sameTags(tags, device.tags) || siteId !== device.siteId || groupId !== (device.groupId ?? NO_GROUP);
+  const employeeDirty =
+    employeeName.trim() !== (device.employeeName ?? '') || employeeId.trim() !== (device.employeeId ?? '');
+  const employeeError = employeeErrors(employeeName, employeeId);
+  const employeeValid = !employeeError.name && !employeeError.id;
+  const dirty =
+    employeeDirty ||
+    !sameTags(tags, device.tags) ||
+    siteId !== device.siteId ||
+    groupId !== (device.groupId ?? NO_GROUP);
 
   const addTag = () => {
     const tag = draft.trim();
@@ -59,6 +70,10 @@ export function ManageTab({ device }: DeviceTabProps) {
   const save = useMutation({
     mutationFn: () => {
       const input: DeviceUpdateInput = {};
+      if (employeeDirty) {
+        // Both blank clears the assignment.
+        input.employee = { name: employeeName.trim(), id: employeeId.trim() };
+      }
       if (!sameTags(tags, device.tags)) {
         input.tags = tags;
       }
@@ -82,7 +97,7 @@ export function ManageTab({ device }: DeviceTabProps) {
 
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
-    if (dirty && !save.isPending) {
+    if (dirty && employeeValid && !save.isPending) {
       save.mutate();
     }
   };
@@ -99,6 +114,44 @@ export function ManageTab({ device }: DeviceTabProps) {
       <div aria-live="assertive" className="empty:hidden">
         {save.error ? <InlineAlert live={false}>{errorMessage(save.error)}</InlineAlert> : null}
       </div>
+      <Panel
+        title="Employee"
+        description={
+          device.employeeSource && (device.employeeName || device.employeeId)
+            ? `The person who uses this device, ${EMPLOYEE_SOURCE_LABEL[device.employeeSource]}. Leave both blank to clear it.`
+            : 'The person who uses this device. Shown in the device list, search and reports.'
+        }
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Employee name" error={employeeError.name}>
+            {(control) => (
+              <Input
+                {...control}
+                value={employeeName}
+                maxLength={EMPLOYEE_NAME_MAX}
+                autoComplete="off"
+                onChange={(e) => {
+                  setEmployeeName(e.target.value);
+                }}
+              />
+            )}
+          </Field>
+          <Field label="Employee ID" error={employeeError.id}>
+            {(control) => (
+              <Input
+                {...control}
+                value={employeeId}
+                maxLength={EMPLOYEE_ID_MAX}
+                autoComplete="off"
+                onChange={(e) => {
+                  setEmployeeId(e.target.value);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      </Panel>
+
       <Panel title="Tags" description="Free-form labels for filtering and targeting, for example “kiosk” or “finance”.">
         {tags.length > 0 ? (
           <ul aria-label="Tags on this device" className="mb-3 flex flex-wrap gap-1.5">
@@ -195,7 +248,7 @@ export function ManageTab({ device }: DeviceTabProps) {
       </Panel>
 
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={!dirty || save.isPending}>
+        <Button type="submit" disabled={!dirty || !employeeValid || save.isPending}>
           {save.isPending ? 'Saving…' : 'Save changes'}
         </Button>
         {dirty ? (
@@ -204,6 +257,8 @@ export function ManageTab({ device }: DeviceTabProps) {
             variant="ghost"
             onClick={() => {
               setTags(device.tags);
+              setEmployeeName(device.employeeName ?? '');
+              setEmployeeId(device.employeeId ?? '');
               setSiteId(device.siteId);
               setGroupId(device.groupId ?? NO_GROUP);
               setDraft('');

@@ -30,6 +30,12 @@ export function applyDeviceEvent(queryClient: QueryClient, payload: unknown): bo
       ? { consoleUser: payload.consoleUser }
       : {}),
     ...(Array.isArray(payload.tags) ? { tags: payload.tags.filter((t): t is string => typeof t === 'string') } : {}),
+    ...(payload.employeeName === null || typeof payload.employeeName === 'string'
+      ? { employeeName: payload.employeeName }
+      : {}),
+    ...(payload.employeeId === null || typeof payload.employeeId === 'string'
+      ? { employeeId: payload.employeeId }
+      : {}),
   };
   queryClient.setQueriesData<Paged<DeviceListItem>>({ queryKey: qk.deviceLists }, (old) =>
     old && old.items.some((d) => d.id === payload.id)

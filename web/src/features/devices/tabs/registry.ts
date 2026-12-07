@@ -40,6 +40,6 @@ export const DEVICE_TABS: DeviceTab[] = [
   { id: 'security', label: 'Security', permission: P.securityRead, component: SecurityTab },
   { id: 'compliance', label: 'Compliance', permission: P.policiesRead, component: ComplianceTab },
   { id: 'remote', label: 'Remote', permission: P.sessionsRead, component: RemoteTab },
-  { id: 'manage', label: 'Tags and group', permission: P.devicesManage, component: ManageTab },
+  { id: 'manage', label: 'Employee and tags', permission: P.devicesManage, component: ManageTab },
   { id: 'danger', label: 'Danger zone', permission: P.devicesRevoke, component: DangerTab },
 ];

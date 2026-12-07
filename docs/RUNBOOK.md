@@ -514,7 +514,9 @@ scripts/installer/make-installer.sh --server https://<server>:8443 --ca ca.pem -
 
 It asks for the enrollment token and an installer password (twice). The token is stored only encrypted with that password (`openssl enc -pbkdf2 -iter 200000 -md sha256 -aes-256-cbc`), so the installer cannot enroll a computer without it; send the password separately from the zip.
 
-- **Mac:** right-click `Install DranzoRMM.command` > Open. It asks for the installer password, checks the server, then macOS asks for the person's own login password (`sudo`) to install the service.
-- **Windows:** double-click `Install-DranzoRMM.cmd`, confirm the Windows prompt, then enter the installer password.
+- **Mac:** right-click `Install DranzoRMM.command` > Open. It asks for the installer password, the employee's name and ID, checks the server, then macOS asks for the person's own login password (`sudo`) to install the service.
+- **Windows:** double-click `Install-DranzoRMM.cmd`, confirm the Windows prompt, then enter the installer password and the employee's name and ID.
+
+**Employee name and ID** are optional (leave blank to skip; at most 100 / 64 characters, no double quotes). They appear next to the computer on the Devices page and the device page, are searchable, and are in the device inventory report. What the person types is self-reported: the dashboard labels it "entered during install". To fix the values for one specific computer, name the employee when creating the enrollment token (Devices > Add devices > Employee); the token's values then win over whatever is typed during install. An administrator with `devices.manage` can change or clear them on the device page (audited as `device.employee`). Other installers: `dranzo-agent install --employee-name "..." --employee-id "..."`, MSI properties `EMPLOYEENAME` / `EMPLOYEEID`, `.pkg` parameter-file keys `employeeName` / `employeeId` (or two dialogs when the pkg is opened with the Installer app).
 
 Both print every step and save `DranzoInstall.txt` on the Desktop (token redacted). A standard (non-administrator) account cannot install the service on either system.

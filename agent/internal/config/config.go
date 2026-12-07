@@ -46,9 +46,13 @@ type Config struct {
 }
 
 // Bootstrap is bootstrap.json. Token is erased after a successful enrollment.
+// EmployeeName and EmployeeID are the optional values typed into the installer;
+// they are sent once, with the enrollment.
 type Bootstrap struct {
-	ServerURL string `json:"serverUrl"`
-	Token     string `json:"token,omitempty"`
+	ServerURL    string `json:"serverUrl"`
+	Token        string `json:"token,omitempty"`
+	EmployeeName string `json:"employeeName,omitempty"`
+	EmployeeID   string `json:"employeeId,omitempty"`
 }
 
 // Status is the status file written by the running agent.
@@ -184,6 +188,12 @@ func LoadBootstrap(p Paths) (*Bootstrap, error) {
 	b.ServerURL = u
 	if len(b.Token) > 512 {
 		return nil, fmt.Errorf("%s: token too long", p.BootstrapFile())
+	}
+	// Invalid employee details never stop the agent: they are simply not sent.
+	if e, err := CleanEmployee(b.EmployeeName, b.EmployeeID); err == nil {
+		b.EmployeeName, b.EmployeeID = e.Name, e.ID
+	} else {
+		b.EmployeeName, b.EmployeeID = "", ""
 	}
 	return &b, nil
 }

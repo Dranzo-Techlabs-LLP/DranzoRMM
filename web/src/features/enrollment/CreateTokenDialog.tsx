@@ -24,8 +24,11 @@ import {
   type Id,
   type InstallInfo,
   type Organization,
+  EMPLOYEE_ID_MAX,
+  EMPLOYEE_NAME_MAX,
 } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { employeeErrors } from '@/features/devices/employee';
 import { downloadText, EXPIRY_PRESETS, installCommands, trustFileContent } from './tokens';
 
 const NO_GROUP = '';
@@ -97,6 +100,8 @@ function TokenForm({
   const [name, setName] = useState('');
   const [hours, setHours] = useState(72);
   const [maxUses, setMaxUses] = useState('25');
+  const [employeeName, setEmployeeName] = useState('');
+  const [employeeId, setEmployeeId] = useState('');
   const [touched, setTouched] = useState(false);
 
   // `/enrollment-tokens/targets` lists exactly the sites and groups this user may enroll into, without tenants.read.
@@ -113,6 +118,8 @@ function TokenForm({
   const uses = Number.parseInt(maxUses, 10);
   const usesValid = /^\d+$/.test(maxUses.trim()) && uses >= 1 && uses <= 10000;
   const nameValid = name.trim().length > 0 && name.trim().length <= 120;
+  const employeeError = employeeErrors(employeeName, employeeId);
+  const employeeValid = !employeeError.name && !employeeError.id;
 
   const create = useMutation({
     mutationFn: () =>
@@ -122,6 +129,8 @@ function TokenForm({
         name: name.trim(),
         expiresInHours: hours,
         maxUses: uses,
+        employeeName: employeeName.trim() || null,
+        employeeId: employeeId.trim() || null,
       }),
     onSuccess: async (result) => {
       onCreated(result);
@@ -132,7 +141,7 @@ function TokenForm({
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
     setTouched(true);
-    if (!nameValid || !usesValid || !effectiveSiteId) {
+    if (!nameValid || !usesValid || !employeeValid || !effectiveSiteId) {
       return;
     }
     create.mutate();
@@ -286,6 +295,46 @@ function TokenForm({
           )}
         </Field>
       </div>
+      <fieldset className="grid gap-2">
+        <legend className="text-sm font-medium">Employee (optional)</legend>
+        <p className="text-muted-foreground text-xs">
+          For a token made for one person's computer. Devices enrolled with it get this name and ID, even if something
+          else is typed during install. Leave blank to use what the installer asks for.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Employee name" error={employeeError.name}>
+            {(control) => (
+              <Input
+                {...control}
+                value={employeeName}
+                maxLength={EMPLOYEE_NAME_MAX}
+                autoComplete="off"
+                onChange={(e) => {
+                  const next = e.target.value;
+                  // A token for one employee usually enrolls one computer.
+                  if (!employeeName && !employeeId && next.trim() && maxUses === '25') {
+                    setMaxUses('1');
+                  }
+                  setEmployeeName(next);
+                }}
+              />
+            )}
+          </Field>
+          <Field label="Employee ID" error={employeeError.id}>
+            {(control) => (
+              <Input
+                {...control}
+                value={employeeId}
+                maxLength={EMPLOYEE_ID_MAX}
+                autoComplete="off"
+                onChange={(e) => {
+                  setEmployeeId(e.target.value);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+      </fieldset>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel} disabled={create.isPending}>
           Cancel

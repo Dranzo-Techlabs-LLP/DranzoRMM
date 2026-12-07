@@ -22,6 +22,24 @@ public static class Api
         return string.IsNullOrEmpty(v) || v.Length > max || v.Any(char.IsControl) ? null : v;
     }
 
+    public const int EmployeeNameMax = 100;
+    public const int EmployeeIdMax = 64;
+
+    /// <summary>
+    /// An optional employee name or ID: blank or missing is "not given" (null, valid). Otherwise trimmed, at most
+    /// <paramref name="max"/> characters, no control characters and no double quote (installers pass these values
+    /// on quoted command lines). <c>Valid</c> is false for anything else.
+    /// </summary>
+    public static (bool Valid, string? Value) CleanEmployeeField(string? value, int max)
+    {
+        var v = value?.Trim();
+        if (string.IsNullOrEmpty(v))
+        {
+            return (true, null);
+        }
+        return v.Length > max || v.Any(ch => char.IsControl(ch) || ch == '"') ? (false, null) : (true, v);
+    }
+
     /// <summary>Escapes LIKE wildcards in user input. Use with <c>EF.Functions.ILike(column, pattern, Api.LikeEscape)</c>.</summary>
     public static string LikeLiteral(string value) => value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 

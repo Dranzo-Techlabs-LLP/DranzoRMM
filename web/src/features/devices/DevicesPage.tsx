@@ -20,6 +20,7 @@ import { useAccess } from '@/lib/auth/session';
 import { useDebounced, useDocumentTitle } from '@/lib/hooks';
 import { osLabel } from '@/lib/os';
 import { cn } from '@/lib/utils';
+import { EmployeeCell } from './EmployeeCell';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   DEVICE_PAGE_SIZE,
@@ -113,7 +114,7 @@ export default function DevicesPage() {
                 id="device-search"
                 type="search"
                 className="h-8 pl-8"
-                placeholder="Hostname, serial, model, OS or user"
+                placeholder="Hostname, serial, model, OS, user or employee"
                 value={searchText}
                 onChange={(e) => {
                   setSearchText(e.target.value);
@@ -294,6 +295,7 @@ export default function DevicesPage() {
                       Status
                     </TableHead>
                     <TableHead scope="col">Device</TableHead>
+                    <TableHead scope="col">Employee</TableHead>
                     <TableHead scope="col">Operating system</TableHead>
                     {orgsAvailable && !orgId ? <TableHead scope="col">Organization</TableHead> : null}
                     <TableHead scope="col">Console user</TableHead>
@@ -321,6 +323,9 @@ export default function DevicesPage() {
                         </div>
                         {d.model ? <div className="text-muted-foreground text-xs">{d.model}</div> : null}
                       </TableHead>
+                      <TableCell>
+                        <EmployeeCell name={d.employeeName} employeeId={d.employeeId} />
+                      </TableCell>
                       <TableCell>
                         <span className="inline-flex items-center gap-1.5">
                           <OsIcon os={d.os} className="text-muted-foreground" />

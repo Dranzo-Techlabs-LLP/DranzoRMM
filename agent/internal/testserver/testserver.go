@@ -91,15 +91,17 @@ type Server struct {
 	cmdPriv ed25519.PrivateKey
 	srv     *httptest.Server
 
-	mu       sync.Mutex
-	changed  chan struct{}
-	devices  map[string]*device
-	enrolls  int
-	renews   int
-	blobs    map[string][]byte
-	uploads  map[string][]byte
-	serial   int64
-	httpHits map[string]int
+	mu      sync.Mutex
+	changed chan struct{}
+	devices map[string]*device
+	enrolls int
+	renews  int
+	// lastEnroll is the last accepted enrollment request, token removed.
+	lastEnroll protocol.EnrollRequest
+	blobs      map[string][]byte
+	uploads    map[string][]byte
+	serial     int64
+	httpHits   map[string]int
 }
 
 // New starts a fake server.
@@ -342,6 +344,13 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// LastEnroll returns the last accepted enrollment request (without its token).
+func (s *Server) LastEnroll() protocol.EnrollRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastEnroll
+}
+
 func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	s.hit("enroll")
 	var req protocol.EnrollRequest
@@ -362,6 +371,8 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.devices[deviceID] = &device{id: deviceID, current: thumbprint(cert)}
 	s.enrolls++
+	req.Token = ""
+	s.lastEnroll = req
 	s.notifyLocked()
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, protocol.CertificateResponse{

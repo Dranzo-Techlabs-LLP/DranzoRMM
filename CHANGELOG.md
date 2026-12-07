@@ -4,6 +4,12 @@ All notable changes to DranzoRMM. Verification status of each item is tracked in
 
 ## Unreleased (0.1.0-dev)
 
+### Employee on each device
+- Every device can carry the employee who uses it (name up to 100 characters, ID up to 64). Shown in the device list (new Employee column), on the device page and in the devices report; device search matches it.
+- Set it when creating an enrollment token (optional; the token then defaults to 1 device), at install time, or later on the device's Manage tab (`devices.manage`, audited as `device.employee`). Values from the token win over values typed at install.
+- Installers ask for it: the Mac `.command` and Windows `.cmd`/`.ps1` kit prompt for name and ID (blank skips); the macOS pkg shows a dialog in GUI installs or reads `employeeName`/`employeeId` from its parameter file; the MSI takes `EMPLOYEENAME`/`EMPLOYEEID` properties (no dialog); `dranzo-agent install --employee-name/--employee-id` (or `DRANZO_EMPLOYEE_NAME`/`DRANZO_EMPLOYEE_ID`).
+- Protocol: optional `employeeName`/`employeeId` in the enrollment request (`docs/PROTOCOL.md` §2.1). Values are self-reported by the installer, checked on the agent and the server (no control characters or double quotes), and never written to the agent log.
+
 ### Phase 10: Network and firewall
 - Permissions `network.read`, `network.manage`, `network.configure`, `devices.isolate` and the built-in role Network Admin.
 - Security score per device (0-100, A-F) with the reason for every lost point; shown on the device, on the Security page (lowest first, average, low-score filter) and in the security-posture report.

@@ -56,9 +56,10 @@ chmod 755 "$stage/DranzoRMM-Installer/Mac/Install DranzoRMM.command" "$stage/Dra
 cp "$here/Install-DranzoRMM.cmd" "$here/Install-DranzoRMM.ps1" "$agents/dranzo-agent-windows-amd64.exe" "$agents/dranzo-agent-windows-arm64.exe" "$stage/DranzoRMM-Installer/Windows/"
 printf '%s\r\n' "DranzoRMM agent installer" "" \
   "Mac: open the Mac folder, right-click 'Install DranzoRMM.command' > Open." \
-  "     Enter the installer password, then your Mac login password." \
+  "     Enter the installer password, the employee's name and ID (or leave them blank)," \
+  "     then your Mac login password." \
   "Windows: open the Windows folder, double-click Install-DranzoRMM.cmd, click Yes," \
-  "     then enter the installer password." \
+  "     then enter the installer password and the employee's name and ID (or leave them blank)." \
   "" "Ask the person who sent this for the installer password." > "$stage/DranzoRMM-Installer/README.txt"
 mkdir -p "$out"
 rm -f "$out/DranzoRMM-Installer.zip"

@@ -40,7 +40,8 @@ public sealed record DeviceFilter(Guid? OrganizationId = null, Guid? SiteId = nu
         {
             var like = "%" + Api.LikeLiteral(Search.Trim()) + "%";
             q = q.Where(d => EF.Functions.ILike(d.Hostname, like, Api.LikeEscape) || EF.Functions.ILike(d.Serial, like, Api.LikeEscape) || EF.Functions.ILike(d.Model, like, Api.LikeEscape)
-                || EF.Functions.ILike(d.OsName, like, Api.LikeEscape) || (d.ConsoleUser != null && EF.Functions.ILike(d.ConsoleUser, like, Api.LikeEscape)));
+                || EF.Functions.ILike(d.OsName, like, Api.LikeEscape) || (d.ConsoleUser != null && EF.Functions.ILike(d.ConsoleUser, like, Api.LikeEscape))
+                || (d.EmployeeName != null && EF.Functions.ILike(d.EmployeeName, like, Api.LikeEscape)) || (d.EmployeeId != null && EF.Functions.ILike(d.EmployeeId, like, Api.LikeEscape)));
         }
         return q;
     }
@@ -48,9 +49,12 @@ public sealed record DeviceFilter(Guid? OrganizationId = null, Guid? SiteId = nu
 
 public static class DeviceEndpoints
 {
-    public sealed record TokenRequest(Guid SiteId, Guid? GroupId, string? Name, int? ExpiresInHours, int? MaxUses);
+    public sealed record TokenRequest(Guid SiteId, Guid? GroupId, string? Name, int? ExpiresInHours, int? MaxUses, string? EmployeeName = null, string? EmployeeId = null);
 
-    public sealed record DeviceUpdateRequest(string[]? Tags, Guid? GroupId, bool? ClearGroup, Guid? SiteId);
+    /// <summary>Employee: send both fields to change them; blank values clear them.</summary>
+    public sealed record DeviceEmployeeRequest(string? Name, string? Id);
+
+    public sealed record DeviceUpdateRequest(string[]? Tags, Guid? GroupId, bool? ClearGroup, Guid? SiteId, DeviceEmployeeRequest? Employee = null);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -66,7 +70,7 @@ public static class DeviceEndpoints
             return Results.Ok(tokens.Select(t => new
             {
                 t.Id, t.OrganizationId, t.SiteId, siteName = sites.GetValueOrDefault(t.SiteId), t.GroupId, groupName = t.GroupId is { } g ? groups.GetValueOrDefault(g) : null,
-                t.Name, t.TokenPrefix, t.ExpiresAt, t.MaxUses, t.Uses, t.RevokedAt, t.CreatedAt,
+                t.Name, t.TokenPrefix, t.ExpiresAt, t.MaxUses, t.Uses, t.RevokedAt, t.CreatedAt, t.EmployeeName, t.EmployeeId,
             }));
         }).RequirePermission(Permissions.EnrollmentManage);
 
@@ -89,6 +93,12 @@ public static class DeviceEndpoints
             {
                 return Api.BadRequest("expiresInHours must be 1..2160 and maxUses 1..10000.");
             }
+            var (nameOk, employeeName) = Api.CleanEmployeeField(req.EmployeeName, Api.EmployeeNameMax);
+            var (idOk, employeeId) = Api.CleanEmployeeField(req.EmployeeId, Api.EmployeeIdMax);
+            if (!nameOk || !idOk)
+            {
+                return Api.BadRequest($"Employee name: at most {Api.EmployeeNameMax} characters; employee ID: at most {Api.EmployeeIdMax}. No double quotes or control characters.");
+            }
             var site = await c.Db.Sites.FirstOrDefaultAsync(s => s.Id == req.SiteId, ct);
             if (site is null || !c.Tenant.CoversOrganization(site.OrganizationId))
             {
@@ -103,12 +113,12 @@ public static class DeviceEndpoints
             {
                 Id = Guid.NewGuid(), PartnerId = c.Who.PartnerId, OrganizationId = site.OrganizationId, SiteId = site.Id, GroupId = req.GroupId,
                 Name = name, TokenHash = Hashing.Sha256Hex(secret), TokenPrefix = secret[..18], ExpiresAt = c.Now.AddHours(hours), MaxUses = maxUses,
-                CreatedByUserId = c.Who.UserId, CreatedAt = c.Now,
+                CreatedByUserId = c.Who.UserId, CreatedAt = c.Now, EmployeeName = employeeName, EmployeeId = employeeId,
             };
             c.Db.EnrollmentTokens.Add(token);
             await c.Db.SaveChangesAsync(ct);
             await c.Audit("enrollment_token.create", organizationId: token.OrganizationId, targetType: "enrollment_token", targetId: token.Id,
-                detail: new { name, token.ExpiresAt, maxUses }, ct: ct);
+                detail: new { name, token.ExpiresAt, maxUses, employeeName, employeeId }, ct: ct);
             // The secret is returned exactly once; only its hash is stored.
             return Results.Created($"/api/v1/enrollment-tokens/{token.Id}", new { token.Id, token = secret, token.ExpiresAt, token.MaxUses });
         }).RequirePermission(Permissions.EnrollmentManage);
@@ -173,6 +183,7 @@ public static class DeviceEndpoints
             {
                 d.Id, d.OrganizationId, d.SiteId, d.GroupId, d.Hostname, d.Os, d.OsName, d.OsVersion, d.Arch, d.Serial, d.Model, d.AgentVersion,
                 status = d.Status.ToString().ToLowerInvariant(), d.IsOnline, d.LastSeenAt, d.Tags, d.ConsoleUser, d.PendingReboot, d.CpuPercent, d.MemUsedPercent, d.IsolatedAt,
+                d.EmployeeName, d.EmployeeId,
             }).ToListAsync(ct);
             return Results.Ok(new { total, online, page, pageSize = take, items });
         }).RequirePermission(Permissions.DevicesRead);
@@ -192,6 +203,7 @@ public static class DeviceEndpoints
                 d.MachineId, status = d.Status.ToString().ToLowerInvariant(), d.EnrolledAt, d.IsOnline, d.LastSeenAt, d.Tags, d.ConsoleUser, d.PendingReboot,
                 d.CpuPercent, d.MemUsedPercent, d.AgentRssBytes, d.CertNotAfter, d.PossibleDuplicateOfDeviceId, d.Capabilities, d.LastIp, d.UninstallCodeSet,
                 d.LastPatchScanAt, d.LastPatchInstallAt, meshInstalled = d.MeshNodeId != null, d.MacAddresses, d.DefaultGateway, d.WifiSsid, d.IsolatedAt, d.IsolatedBy, d.IsolationReason,
+                d.EmployeeName, d.EmployeeId, d.EmployeeSource,
                 inventoryCollectedAt = inventory?.CollectedAt,
                 inventory = inventory is null ? null : System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement?>(inventory.DataJson),
             });
@@ -203,6 +215,21 @@ public static class DeviceEndpoints
             if (d is null)
             {
                 return Api.NotFound();
+            }
+            string? employeeChange = null;
+            if (req.Employee is { } emp)
+            {
+                var (nameOk, name) = Api.CleanEmployeeField(emp.Name, Api.EmployeeNameMax);
+                var (idOk, employeeId) = Api.CleanEmployeeField(emp.Id, Api.EmployeeIdMax);
+                if (!nameOk || !idOk)
+                {
+                    return Api.BadRequest($"Employee name: at most {Api.EmployeeNameMax} characters; employee ID: at most {Api.EmployeeIdMax}. No double quotes or control characters.");
+                }
+                if (name != d.EmployeeName || employeeId != d.EmployeeId)
+                {
+                    employeeChange = name is null && employeeId is null ? "cleared" : "set";
+                    (d.EmployeeName, d.EmployeeId, d.EmployeeSource) = (name, employeeId, name is null && employeeId is null ? null : "dashboard");
+                }
             }
             if (req.Tags is not null)
             {
@@ -239,6 +266,11 @@ public static class DeviceEndpoints
             await c.Db.SaveChangesAsync(ct);
             await c.Audit("device.update", organizationId: d.OrganizationId, deviceId: id, targetType: "device", targetId: id,
                 detail: new { d.Tags, d.SiteId, d.GroupId }, ct: ct);
+            if (employeeChange is not null)
+            {
+                await c.Audit("device.employee", organizationId: d.OrganizationId, deviceId: id, targetType: "device", targetId: id,
+                    detail: new { change = employeeChange, employeeName = d.EmployeeName, employeeId = d.EmployeeId }, ct: ct);
+            }
             return Results.NoContent();
         }).RequirePermission(Permissions.DevicesManage);
 

@@ -121,8 +121,8 @@ public static class ReportEndpoints
             var orgs = await c.Db.Organizations.AsNoTracking().ToDictionaryAsync(o => o.Id, o => o.Name, ct);
             var rows = await c.Db.Devices.AsNoTracking().Where(d => organizationId == null || d.OrganizationId == organizationId).OrderBy(d => d.Hostname).ToListAsync(ct);
             return await RenderAsync(format, "device-inventory", new ReportData("Device inventory",
-                ["Organization", "Hostname", "OS", "OS version", "Arch", "Model", "Serial", "Agent", "Status", "Online", "Last seen", "User", "Enrolled"],
-                [.. rows.Select(d => new object?[] { orgs.GetValueOrDefault(d.OrganizationId), d.Hostname, d.OsName.Length > 0 ? d.OsName : d.Os, d.OsVersion, d.Arch, d.Model, d.Serial, d.AgentVersion, d.Status.ToString(), d.IsOnline, d.LastSeenAt, d.ConsoleUser, d.EnrolledAt })]), c, organizationId, ct);
+                ["Organization", "Hostname", "Employee", "Employee ID", "OS", "OS version", "Arch", "Model", "Serial", "Agent", "Status", "Online", "Last seen", "User", "Enrolled"],
+                [.. rows.Select(d => new object?[] { orgs.GetValueOrDefault(d.OrganizationId), d.Hostname, d.EmployeeName, d.EmployeeId, d.OsName.Length > 0 ? d.OsName : d.Os, d.OsVersion, d.Arch, d.Model, d.Serial, d.AgentVersion, d.Status.ToString(), d.IsOnline, d.LastSeenAt, d.ConsoleUser, d.EnrolledAt })]), c, organizationId, ct);
         }).RequirePermission(Permissions.ReportsRead);
 
         api.MapGet("/reports/patch-compliance.{format}", async (string format, Guid? organizationId, Ctx c, CancellationToken ct) =>

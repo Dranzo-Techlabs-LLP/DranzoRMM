@@ -106,6 +106,11 @@ Requested after the first LAN tests: individual system security and firewall, se
 - [~] 10f UniFi integration: controllers (API key or local account, encrypted, optional certificate pin, connect-only-to-that-host client), overview of APs/switches/gateways with restart, separate office/guest Wi-Fi setup (VLAN, subnet, guest policies, client isolation), 5-minute client sync into discovered devices, `network.device_on_guest` alert, block/unblock on approval-list changes. **Tested against a simulated controller only; needs a real UniFi console**
 - [~] 10g 802.1X / RADIUS (EAP-TLS): per-organization network CA (name-constrained to `*.dranzo-radius.invalid`, no IP addresses), device keys made on the device (Windows certreq machine store, Linux key file), certificates issued from CSRs, Wi-Fi profile install (Windows netsh EAP-TLS machine profile, Linux NetworkManager), public CRL, revocation on device revoke/delete/uninstall and network block, FreeRADIUS bundle (Docker) and UniFi switch to WPA2-Enterprise. **Verified:** real FreeRADIUS 3.2.7 + `eapol_test` (valid certificate accepted, revoked certificate refused, wrong secret refused, server name checked). **Not verified:** profile install on a real Windows/Linux Wi-Fi client and a real UniFi access point. macOS: not supported (needs a configuration profile)
 
+## Employee on each device (requested 2026-12-07)
+
+- [x] Employee name and ID on devices: enrollment token fields, enrollment request fields, installer prompts (Mac `.command`, Windows `.ps1` kit, pkg dialog/parameter file, MSI properties, agent `install` flags), device list column, device page, Manage-tab edit (audited), search and devices report
+- [~] Windows `.ps1` prompts and MSI properties: not run here (no PowerShell / WiX on this Mac). The MSI has no dialog; set the properties on the command line
+
 ## Security review
 
 An independent review of the server found 8 confirmed issues (2 High, 4 Medium, 2 Low) plus several suspected ones. All are fixed with regression tests; details in `docs/THREAT_MODEL.md` (end).

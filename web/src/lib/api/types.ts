@@ -160,6 +160,9 @@ export interface EnrollmentToken {
   uses: number;
   revokedAt: IsoDate | null;
   createdAt: IsoDate;
+  /** Employee named on the token; computers enrolled with it are assigned to them. */
+  employeeName?: string | null;
+  employeeId?: string | null;
 }
 
 export interface EnrollmentTokenInput {
@@ -168,6 +171,8 @@ export interface EnrollmentTokenInput {
   name: string;
   expiresInHours: number;
   maxUses: number;
+  employeeName?: string | null;
+  employeeId?: string | null;
 }
 
 export interface EnrollmentTokenCreated {
@@ -246,6 +251,9 @@ export interface DeviceListItem {
   isolatedAt?: IsoDate | null;
   cpuPercent: number | null;
   memUsedPercent: number | null;
+  /** Employee the computer is assigned to (absent on older servers). */
+  employeeName?: string | null;
+  employeeId?: string | null;
 }
 
 /** `inventory` payload, docs/PROTOCOL.md section 7.1. Every field is optional: agents and versions differ. */
@@ -291,6 +299,8 @@ export interface DeviceDetail extends DeviceListItem {
   wifiSsid?: string | null;
   isolatedBy?: string | null;
   isolationReason?: string | null;
+  /** installer: typed during install (self-reported); token: named on the enrollment token; dashboard: set by an administrator. */
+  employeeSource?: EmployeeSource | null;
   inventoryCollectedAt: IsoDate | null;
   inventory: Inventory | null;
 }
@@ -323,11 +333,19 @@ export interface OverviewSummary {
   organizations: { id: Id; name: string }[];
 }
 
+export type EmployeeSource = 'installer' | 'token' | 'dashboard';
+
+/** Limits enforced by the server and the agent (docs/PROTOCOL.md 2.1). */
+export const EMPLOYEE_NAME_MAX = 100;
+export const EMPLOYEE_ID_MAX = 64;
+
 export interface DeviceUpdateInput {
   tags?: string[];
   groupId?: Id;
   clearGroup?: boolean;
   siteId?: Id;
+  /** Both values; blank clears them. */
+  employee?: { name: string; id: string };
 }
 
 // ----- Audit -----
@@ -384,4 +402,6 @@ export interface DeviceEvent {
   pendingReboot?: boolean;
   consoleUser?: string | null;
   tags?: string[];
+  employeeName?: string | null;
+  employeeId?: string | null;
 }

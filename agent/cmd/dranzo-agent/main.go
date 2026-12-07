@@ -121,11 +121,23 @@ func cmdInstall(args []string, stdout io.Writer) error {
 	caFile := fs.String("ca-file", "", "PEM file with the pinned DranzoRMM CA certificate(s)")
 	trustFile := fs.String("trust-file", "", "trust.json with the command signing public keys")
 	dataDir := fs.String("data-dir", "", "override the data directory (development only)")
+	employeeName := fs.String("employee-name", "", "optional: name of the employee this computer belongs to (may also be given in DRANZO_EMPLOYEE_NAME)")
+	employeeID := fs.String("employee-id", "", "optional: that employee's ID (may also be given in DRANZO_EMPLOYEE_ID)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *token == "" {
 		*token = os.Getenv("DRANZO_ENROLL_TOKEN")
+	}
+	if *employeeName == "" {
+		*employeeName = os.Getenv("DRANZO_EMPLOYEE_NAME")
+	}
+	if *employeeID == "" {
+		*employeeID = os.Getenv("DRANZO_EMPLOYEE_ID")
+	}
+	employee, err := config.CleanEmployee(*employeeName, *employeeID)
+	if err != nil {
+		return fmt.Errorf("--employee-name / --employee-id: %w", err)
 	}
 	serverURL, err := config.ValidateServerURL(*server)
 	if err != nil {
@@ -165,7 +177,7 @@ func cmdInstall(args []string, stdout io.Writer) error {
 	if err := svc.Register(svcArgs); err != nil {
 		return fmt.Errorf("%w\nIf the agent is already installed, run \"dranzo-agent uninstall\" first to enroll this device again", err)
 	}
-	replaced, err := writeInstallFiles(paths, serverURL, *token, caPEM, keys)
+	replaced, err := writeInstallFiles(paths, serverURL, *token, employee, caPEM, keys)
 	if err != nil {
 		// Do not leave a service behind that cannot start.
 		_ = svc.Uninstall()
@@ -176,6 +188,9 @@ func cmdInstall(args []string, stdout io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "Installed and started the %q service (%s).\nServer: %s\nData directory: %s\n",
 		svc.DisplayName, svc.Name(), serverURL, paths.StateDir)
+	if employee.Name != "" || employee.ID != "" {
+		fmt.Fprintf(stdout, "Employee: %s (ID %s)\n", orDash(employee.Name), orDash(employee.ID))
+	}
 	if replaced {
 		fmt.Fprintln(stdout, "A device identity from an earlier installation was removed: this computer enrolls as a new device.")
 	}
@@ -186,7 +201,7 @@ func cmdInstall(args []string, stdout io.Writer) error {
 // left behind by an earlier installation is removed, because "install" with a
 // token always means a new enrollment (the token would otherwise be erased
 // unused by the first start). It reports whether an identity was replaced.
-func writeInstallFiles(paths config.Paths, serverURL, token string, caPEM []byte, keys []protocol.CommandKey) (replaced bool, err error) {
+func writeInstallFiles(paths config.Paths, serverURL, token string, employee config.Employee, caPEM []byte, keys []protocol.CommandKey) (replaced bool, err error) {
 	if len(caPEM) > 0 {
 		if err := trust.Install(paths.CAFile(), paths.TrustFile(), caPEM, keys); err != nil {
 			return false, err
@@ -215,7 +230,7 @@ func writeInstallFiles(paths config.Paths, serverURL, token string, caPEM []byte
 		}
 		replaced = true
 	}
-	if err := config.SaveBootstrap(paths, &config.Bootstrap{ServerURL: serverURL, Token: token}); err != nil {
+	if err := config.SaveBootstrap(paths, &config.Bootstrap{ServerURL: serverURL, Token: token, EmployeeName: employee.Name, EmployeeID: employee.ID}); err != nil {
 		return replaced, err
 	}
 	return replaced, nil

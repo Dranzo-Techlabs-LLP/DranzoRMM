@@ -256,6 +256,10 @@ type EnrollRequest struct {
 	Arch         string `json:"arch"`
 	AgentVersion string `json:"agentVersion"`
 	MachineID    string `json:"machineId"`
+	// EmployeeName and EmployeeID are what the person installing typed into the
+	// installer (optional, self-reported; never logged).
+	EmployeeName string `json:"employeeName,omitempty"`
+	EmployeeID   string `json:"employeeId,omitempty"`
 }
 
 // RenewRequest is the body of POST /agent/v1/renew.

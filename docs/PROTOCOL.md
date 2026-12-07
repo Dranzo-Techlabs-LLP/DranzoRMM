@@ -32,7 +32,7 @@ They are compiled into the agent (`-ldflags -X`) and/or written by the installer
 | macOS | `/Library/Application Support/DranzoRMM/` | `root:wheel`, `0700`; key files `0600` |
 | Linux | `/var/lib/dranzormm/` (state, keys), `/etc/dranzormm/` (bootstrap config) | `root:root`, `0700`; key files `0600` |
 
-Files: `config.json` (server URL, device ID, intervals), `bootstrap.json` (server URL + enrollment token; the token is erased after enrollment), `device.key` (private key, PKCS#8 PEM), `device.crt`, `ca.pem`, `trust.json`, `nonces.json`, `agent.log` (rotated; never contains tokens, keys or script bodies).
+Files: `config.json` (server URL, device ID, intervals), `bootstrap.json` (server URL + enrollment token, and the optional employee name and ID typed into the installer; the token is erased after enrollment), `device.key` (private key, PKCS#8 PEM), `device.crt`, `ca.pem`, `trust.json`, `nonces.json`, `agent.log` (rotated; never contains tokens, keys or script bodies).
 
 ## 2. Enrollment and certificates
 
@@ -48,10 +48,13 @@ Request:
   "os": "windows",
   "arch": "amd64",
   "agentVersion": "0.1.0",
-  "machineId": "stable OS machine id, max 128 chars"
+  "machineId": "stable OS machine id, max 128 chars",
+  "employeeName": "Asha Menon",
+  "employeeId": "WHC-0042"
 }
 ```
 
+- `employeeName` (max 100 characters) and `employeeId` (max 64 characters) are optional. They are what the person installing the agent typed into the installer (`dranzo-agent install --employee-name ... --employee-id ...`). Neither may contain control characters or a double quote (`"`); the server rejects such a request with `400`. Blank or missing means "not given". They are self-reported: when the enrollment token itself names an employee (set by an administrator when creating the token), the token's values win and the installer's are ignored. An administrator can change both later in the dashboard. They are not secrets, but they are personal data: the agent never logs them.
 - The agent generates an **ECDSA P-256** key pair locally. The private key never leaves the device.
 - The CSR subject is ignored by the server. The server issues a certificate with `CN=<deviceId>`, SAN URI `urn:dranzo:device:<deviceId>`, EKU `clientAuth`, validity 90 days (configurable).
 - `os` is one of `windows`, `macos`, `linux`; `arch` is `amd64` or `arm64`.

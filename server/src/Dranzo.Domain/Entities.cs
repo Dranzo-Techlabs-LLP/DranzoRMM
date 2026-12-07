@@ -141,6 +141,9 @@ public class EnrollmentToken : IOrgOwned
     public DateTimeOffset? RevokedAt { get; set; }
     public Guid CreatedByUserId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>Employee the computer enrolled with this token belongs to (set by an administrator; wins over the installer's values).</summary>
+    public string? EmployeeName { get; set; }
+    public string? EmployeeId { get; set; }
 }
 
 public enum DeviceStatus { Active, Revoked }
@@ -195,6 +198,12 @@ public class Device : IOrgOwned
     public DateTimeOffset? IsolatedAt { get; set; }
     public string? IsolatedBy { get; set; }
     public string? IsolationReason { get; set; }
+    /// <summary>Employee the computer is assigned to. Null when nobody was named.</summary>
+    public string? EmployeeName { get; set; }
+    public string? EmployeeId { get; set; }
+    /// <summary>Where the employee details came from: "installer" (typed by the person installing, self-reported),
+    /// "token" (named by an administrator on the enrollment token) or "dashboard" (set or changed by an administrator).</summary>
+    public string? EmployeeSource { get; set; }
 }
 
 // ---------- Network ----------
