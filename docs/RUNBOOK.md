@@ -410,6 +410,10 @@ Notes:
 - Windows: publicly trusted code-signing keys must be on hardware. A PFX secret works for a
   test or internal certificate only. For production replace the `signtool` calls in
   `installers/wix/build.ps1` with a cloud signing service; keep the rule above.
+  Azure Artifact Signing (formerly Trusted Signing) issues public-trust certificates only to
+  organizations in listed countries (India was not listed on 2026-12-15); otherwise use a certificate
+  authority's cloud signing service. Sign the bare `dranzo-agent-windows-*.exe` files used by the
+  script installers too, not only the MSI: Smart App Control blocks unknown unsigned programs.
 - WiX is pinned to 5.0.2 in `build.ps1`. Later WiX versions use the Open Source Maintenance Fee
   model: upgrading is a cost decision for the owner.
 - Apple notarisation needs a paid Apple Developer Program membership and the two Developer ID
@@ -422,6 +426,7 @@ Notes:
 
 | Symptom | Check |
 |---|---|
+| Windows install: "An Application Control policy has blocked this file" | Smart App Control (Windows 11) or a company App Control policy refuses the unsigned agent. Installing again does not help. Distribute an agent signed with a publicly trusted code-signing certificate (§9); for a company policy, its administrator can allow that publisher. Do not ask users to switch Smart App Control off: it protects the whole PC, and Microsoft documents the change as one-way. `DranzoInstall.txt` on the Desktop shows the Smart App Control state and the agent's signature. |
 | Agent shows "not enrolled" | `sudo dranzo-agent status`. No server URL: `install` was never run. `trust store is not initialised`: the binary has no embedded anchors, pass `--ca-file` and `--trust-file`. |
 | Agent cannot connect: certificate error | The host in the server URL must be in `Dranzo:AgentHostnames`; the agent's `ca.pem` must be this server's CA (`GET /api/v1/agent/install-info`). A TLS-inspecting proxy on the client network breaks the pinned connection: it must be bypassed for the agent host. |
 | Agent gets `403` and retries hourly | Device revoked or deleted, certificate expired while offline, or database restored from before its enrolment (section 7). Re-enrol. |

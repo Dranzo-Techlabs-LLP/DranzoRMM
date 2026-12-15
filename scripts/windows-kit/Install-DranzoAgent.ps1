@@ -41,6 +41,48 @@ function DefenderHits {
     } catch { "(could not read Windows Security detections: $($_.Exception.Message))" }
 }
 
+# Runs the agent. A program Windows refuses to start leaves $LASTEXITCODE at the PREVIOUS command's value (often 0),
+# so "did it start" is tracked separately from the exit code.
+function Invoke-Agent {
+    param([string[]]$Arguments)
+    $global:LASTEXITCODE = $null
+    try {
+        $output = & $exe @Arguments 2>&1
+        return [pscustomobject]@{ Started = $true; Code = $LASTEXITCODE; Output = $output; BlockedByPolicy = $false }
+    } catch {
+        $blocked = $_.Exception.Message -match 'Application Control'
+        # 4551 = blocked by an App Control policy (also on non-English Windows), 1260 = blocked by group policy (AppLocker).
+        for ($e = $_.Exception; $e; $e = $e.InnerException) {
+            if ($e -is [ComponentModel.Win32Exception] -and $e.NativeErrorCode -in 4551, 1260) { $blocked = $true }
+        }
+        return [pscustomobject]@{ Started = $false; Code = $null; Output = $_.Exception.Message; BlockedByPolicy = $blocked }
+    }
+}
+function AppControlInfo {
+    $state = try { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name VerifiedAndReputablePolicyState -ErrorAction Stop).VerifiedAndReputablePolicyState } catch { $null }
+    $sac = switch ($state) { 0 { 'Off' } 1 { 'On' } 2 { 'Evaluation' } default { 'not reported by this PC' } }
+    "Smart App Control: $sac"
+    "Agent signature: $(try { (Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction Stop).Status } catch { 'unknown' })"
+    try {
+        Get-WinEvent -FilterHashtable @{LogName = 'Microsoft-Windows-CodeIntegrity/Operational'; Id = 3033, 3077; StartTime = (Get-Date).AddMinutes(-10)} -ErrorAction Stop |
+            Where-Object Message -match 'dranzo' | Select-Object -First 3 | ForEach-Object { "$($_.TimeCreated)  event $($_.Id)  $($_.Message)" }
+    } catch { '(no Code Integrity events could be read)' }
+}
+# Called when the agent did not start: says why, and removes the files copied by this run (no service exists yet).
+function FailNotStarted {
+    param($Run)
+    Say $Run.Output
+    if ($Run.BlockedByPolicy) { Say (AppControlInfo) }
+    $hits = DefenderHits
+    foreach ($f in 'dranzo-agent.exe', 'ca.pem', 'trust.json') { Remove-Item -LiteralPath (Join-Path $dir $f) -Force -ErrorAction SilentlyContinue }
+    if ((Test-Path $dir) -and -not (Get-ChildItem $dir -Force)) { Remove-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue }
+    if ($Run.BlockedByPolicy) {
+        Fail ("Windows blocked the agent because of an Application Control policy (Smart App Control, or a policy set by your company). Nothing was installed.`r`n" +
+            "Running this installer again will not help. Ask the person who sent it for an installer whose agent is digitally signed.")
+    }
+    Fail "Windows could not start the agent program. Nothing was installed.`r`n$hits"
+}
+
 Set-Content -Path $log -Value "DranzoRMM install log $(Get-Date -Format o)" -Encoding UTF8
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -71,7 +113,7 @@ Say "Trust: $($trust.Name)"
 if (Get-Service -Name DranzoRMMAgent -ErrorAction SilentlyContinue) {
     Step 'Already installed'
     Say (Get-Service DranzoRMMAgent | Format-List Name, Status, StartType | Out-String)
-    if (Test-Path $exe) { Say (& $exe status 2>&1) }
+    if (Test-Path $exe) { Say (Invoke-Agent 'status').Output }
     Fail "The agent service already exists. To enroll again, first run: & '$exe' uninstall"
 }
 
@@ -115,21 +157,23 @@ try {
 Get-ChildItem $dir -File | Unblock-File
 Start-Sleep -Seconds 3
 if (-not (Test-Path $exe)) { Fail "The agent file disappeared right after copying: Windows Security probably removed it.`r`n$(DefenderHits)" }
-Say "Version: $((& $exe version 2>&1) -join ' ')"
-if ($LASTEXITCODE -ne 0) { Fail "The agent program does not start (exit code $LASTEXITCODE).`r`n$(DefenderHits)" }
+$run = Invoke-Agent 'version'
+if (-not $run.Started) { FailNotStarted $run }
+Say "Version: $($run.Output -join ' ')"
+if ($run.Code -ne 0) { Fail "The agent program does not work (exit code $($run.Code)).`r`n$(DefenderHits)" }
 
 Step 'Install and start the service'
-$out = & $exe install --server $ServerUrl --token $Token --ca-file (Join-Path $dir 'ca.pem') --trust-file (Join-Path $dir 'trust.json') @employeeArgs 2>&1
-$code = $LASTEXITCODE
-Say $out
-Say "Exit code: $code"
-if ($code -ne 0) { Fail 'The install command reported an error (see above).' }
+$run = Invoke-Agent (@('install', '--server', $ServerUrl, '--token', $Token, '--ca-file', (Join-Path $dir 'ca.pem'), '--trust-file', (Join-Path $dir 'trust.json')) + $employeeArgs)
+if (-not $run.Started) { FailNotStarted $run }
+Say $run.Output
+Say "Exit code: $($run.Code)"
+if ($run.Code -ne 0) { Fail 'The install command reported an error (see above).' }
 
 Step 'Waiting for the device to enroll (up to 60 s)'
 $enrolled = $false
 for ($i = 0; $i -lt 12 -and -not $enrolled; $i++) {
     Start-Sleep -Seconds 5
-    $status = (& $exe status 2>&1) -join "`n"
+    $status = (Invoke-Agent 'status').Output -join "`n"
     if ($status -match 'Device ID:\s+[0-9a-fA-F-]{36}') { $enrolled = $true }
 }
 Say $status

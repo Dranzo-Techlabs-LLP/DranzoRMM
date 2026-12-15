@@ -4,6 +4,9 @@ All notable changes to DranzoRMM. Verification status of each item is tracked in
 
 ## Unreleased (0.1.0-dev)
 
+### Windows installer scripts
+- When Windows refuses to start the agent (Smart App Control, App Control policy, AppLocker), the scripts now stop at once, say so, log the Smart App Control state and the agent's signature, and remove the copied files. Before, they reported "Exit code: 0" and waited 60 seconds for an enrollment that could not happen. The block itself needs a code-signed agent (RUNBOOK §9).
+
 ### Employee on each device
 - Every device can carry the employee who uses it (name up to 100 characters, ID up to 64). Shown in the device list (new Employee column), on the device page and in the devices report; device search matches it.
 - Set it when creating an enrollment token (optional; the token then defaults to 1 device), at install time, or later on the device's Manage tab (`devices.manage`, audited as `device.employee`). Values from the token win over values typed at install.
